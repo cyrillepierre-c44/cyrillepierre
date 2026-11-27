@@ -27,7 +27,7 @@ class ContactsController < ApplicationController
     if result.downcase == "null" || result.blank?
       render json: { sector: nil, size: nil }
     else
-      parsed = JSON.parse(result)
+      parsed = JSON.parse(result[/\{.*\}/m] || result)
       render json: { sector: parsed["secteur"].presence, size: parsed["effectif"].presence }
     end
   rescue JSON::ParserError
@@ -44,7 +44,7 @@ class ContactsController < ApplicationController
 
     messages = [{ role: "system", content: build_system_prompt(themes, sector, size) }]
     history.each { |m| messages << { role: m["role"], content: m["content"] } }
-    messages << { role: "user", content: initial ? "__START__" : message }
+    messages << { role: "user", content: initial ? START_SIGNAL : message }
 
     reply = call_llm(messages)
     render json: { reply: reply, ready: reply.include?("##READY##") }
@@ -143,17 +143,19 @@ class ContactsController < ApplicationController
   # `private` ne s'applique pas aux constantes : les déclarer avant évite de laisser croire
   # le contraire.
 
-  # Gemini 3.5 Flash est un modèle à raisonnement : ses tokens de réflexion sont décomptés du
-  # MÊME budget que la réponse visible. À 600, il dépensait ~575 tokens à réfléchir et la
-  # réponse sortait coupée en plein mot — sans erreur, sans code HTTP anormal. La 3e question
-  # du chat et le résumé, les deux appels aux consignes les plus longues, étaient les plus
-  # touchés. Mesuré à ~1 200 tokens de réflexion au plus, d'où cette marge.
+  # Le modèle rapide réfléchit avant de répondre, et ses tokens de réflexion sont décomptés du
+  # MÊME budget que la réponse visible. À 600 tokens (réglage d'origine, sur Gemini), la réponse
+  # sortait coupée en plein mot — sans erreur, sans code HTTP anormal. La 3e question du chat et
+  # le résumé, les deux appels aux consignes les plus longues, étaient les plus touchés.
   LLM_MAX_TOKENS = 4_000
 
-  # Repli quand la réponse sort malgré tout tronquée. La passerelle refuse `"none"`
-  # (« Reasoning is mandatory for this endpoint ») ; `"minimal"` ramène bien la réflexion à
-  # zéro, là où `"low"` est ignoré.
-  NO_REASONING_EFFORT = "minimal".freeze
+  # Repli quand la réponse sort malgré tout tronquée (`stop_reason: "max_tokens"`) : le même
+  # appel, réflexion coupée. Haiku l'accepte ; Fable, Opus et Sonnet le refuseraient (400).
+  NO_THINKING = { type: "disabled" }.freeze
+
+  # Rôle fictif du premier tour : la conversation s'ouvre par un message de l'assistant, que
+  # l'API d'Anthropic refuse en tête — c'est ce même signal qui l'a fait naître.
+  START_SIGNAL = "__START__".freeze
 
   LLM_FALLBACK = "Je rencontre une difficulté technique. Écrivez directement à contact@cyrillepierre.com".freeze
 
@@ -337,8 +339,8 @@ class ContactsController < ApplicationController
     # Réponse coupée en plein mot : on rejoue une fois sans réflexion plutôt que d'afficher
     # une phrase inachevée au visiteur, ou de lui envoyer un résumé amputé par mail.
     if truncated
-      Rails.logger.warn("ContactsController LLM truncated (finish_reason=length) — retry sans réflexion")
-      retried, = request_llm(messages, reasoning_effort: NO_REASONING_EFFORT)
+      Rails.logger.warn("ContactsController LLM truncated (stop_reason=max_tokens) — retry sans réflexion")
+      retried, = request_llm(messages, thinking: NO_THINKING)
       content = retried if retried.present?
     end
 
@@ -348,30 +350,47 @@ class ContactsController < ApplicationController
     LLM_FALLBACK
   end
 
-  # Renvoie [contenu, tronqué?]. `finish_reason == "length"` est le seul signal de troncature :
-  # la passerelle répond 200 avec une phrase coupée, sans erreur d'aucune sorte.
-  def request_llm(messages, reasoning_effort: nil)
-    uri = URI(Mammouth::CHAT_COMPLETIONS_URL)
+  # Renvoie [contenu, tronqué?]. `stop_reason == "max_tokens"` est le seul signal de troncature :
+  # l'API répond 200 avec une phrase coupée, sans erreur d'aucune sorte. Appel direct plutôt que
+  # RubyLLM : un visiteur attend, il faut un seul essai borné à 45 s, sans reprise automatique.
+  def request_llm(messages, thinking: nil)
+    uri = URI(Llm::MESSAGES_URL)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true
     http.read_timeout = 45
 
     req = Net::HTTP::Post.new(uri)
-    req["Authorization"] = "Bearer #{Mammouth.api_key}"
-    req["Content-Type"]  = "application/json"
-    body = { model: Mammouth::DEFAULT_MODEL, messages: messages, max_tokens: LLM_MAX_TOKENS, temperature: 0.7 }
-    body[:reasoning_effort] = reasoning_effort if reasoning_effort
+    req["x-api-key"] = Llm.api_key
+    req["anthropic-version"] = Llm::API_VERSION
+    req["Content-Type"] = "application/json"
+    body = llm_body(messages)
+    body[:thinking] = thinking if thinking
     req.body = body.to_json
 
     response = http.request(req)
     data = JSON.parse(response.body)
 
-    choice = data.dig("choices", 0)
-    content = choice&.dig("message", "content")
+    content = Array(data["content"]).select { |block| block["type"] == "text" }.pluck("text").join.presence
     unless content
       Rails.logger.error "ContactsController LLM bad response (HTTP #{response.code}): #{response.body.truncate(500)}"
     end
 
-    [content, choice&.dig("finish_reason") == "length"]
+    [content, data["stop_reason"] == "max_tokens"]
+  end
+
+  # Nos consignes — le premier message, le seul que le contrôleur écrit avec ce rôle — partent
+  # dans `system` ; tout le reste vient du navigateur du visiteur. Un rôle autre qu'« assistant »
+  # y devient « user » : l'API donne autorité à un message « system » placé dans la conversation,
+  # un visiteur ne doit pas pouvoir en glisser un dans l'historique.
+  def llm_body(messages)
+    system, *turns = messages
+    turns = turns.filter_map do |m|
+      next if m[:content].blank?
+
+      { role: m[:role].to_s == "assistant" ? "assistant" : "user", content: m[:content].to_s }
+    end
+    turns.unshift({ role: "user", content: START_SIGNAL }) if turns.first&.dig(:role) == "assistant"
+
+    { model: Llm::FAST_MODEL, max_tokens: LLM_MAX_TOKENS, system: system[:content], messages: turns }
   end
 end

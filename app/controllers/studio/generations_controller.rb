@@ -102,7 +102,11 @@ module Studio
         @generation.update!(visual_brief: params[:generation][:visual_brief].presence)
       end
       VisualGenerator.call(@generation)
-      redirect_to studio_generation_path(@generation), notice: "Visuel généré."
+      if @generation.visual_error
+        redirect_to studio_generation_path(@generation), alert: @generation.visual_error
+      else
+        redirect_to studio_generation_path(@generation), notice: "Visuel généré."
+      end
     end
 
     # La note de diagnostic, en page autonome aux couleurs du site, à imprimer en PDF depuis le

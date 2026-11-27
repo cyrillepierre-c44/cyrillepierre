@@ -79,8 +79,7 @@ class DecisionMakerFinder
   def extract(sources)
     listed = sources.each_with_index.map { |s, i| "SOURCE #{i + 1} — #{s.url}\n#{s.text}" }.join("\n\n")
     question = "ENTREPRISE : #{company_name}#{" — site de #{town}" if town.present?}\n\n#{listed}"
-    reply = Mammouth.chat(model: Mammouth::DEFAULT_MODEL).with_instructions(INSTRUCTIONS).ask(question) { |_| nil }
-    parse(reply.content.to_s)
+    parse(Llm.ask(Llm.chat(model: Llm::FAST_MODEL).with_instructions(INSTRUCTIONS), question))
   end
 
   def parse(text)

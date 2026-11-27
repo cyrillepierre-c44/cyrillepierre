@@ -98,33 +98,33 @@ class Generation < ApplicationRecord
     short: "Mail d'envoi"
   ).freeze
 
-  # value => label. All models are served by the Mammouth.ai OpenAI-compatible gateway
-  # (MAMMOUTH_API_KEY) — the former GitHub Models free tier expired and was removed.
+  # value => label. Tous servis par l'API d'Anthropic en direct (`Llm`, 27/11/2026) : les
+  # modèles d'autres éditeurs sont sortis de la liste avec la passerelle Mammouth, et une
+  # migration a ramené les générations existantes sur ceux-ci (validation d'inclusion).
   LLM_MODELS = {
-    "claude-fable-5.1" => "Claude Fable 5.1",
-    "claude-opus-4-8" => "Claude Opus 4.8",
-    "claude-sonnet-4-6" => "Claude Sonnet 4.6",
-    "gemini-3.5-flash" => "Gemini 3.5 Flash",
-    "mistral-large-3" => "Mistral Large 3",
-    "gpt-5.4" => "GPT-5.4"
+    "claude-fable-5-2" => "Claude Fable 5.2",
+    "claude-opus-5-5" => "Claude Opus 5.5",
+    "claude-sonnet-5-5" => "Claude Sonnet 5.5",
+    "claude-haiku-5-5" => "Claude Haiku 5.5"
   }.freeze
 
   # Le brouillon part sur le modèle le plus capable (choix de Cyrille, 18/09/2026) : une note de
   # diagnostic ou un article se relisent moins quand ils sortent bons. La relecture orthographique
-  # et l'assistant de contact restent sur le modèle rapide de `Mammouth::DEFAULT_MODEL`.
-  DEFAULT_LLM_MODEL = "claude-fable-5.1".freeze
+  # et l'assistant de contact restent sur le modèle rapide, `Llm::FAST_MODEL`.
+  DEFAULT_LLM_MODEL = Llm::DRAFT_MODEL
 
-  # All routed through Mammouth (image generation isn't available via the app's default
-  # provider — see VisualGenerator). gpt-5.4-image-2 is deliberately excluded: it timed out
-  # (Cloudflare 524) on every attempt during evaluation.
-  # Le premier est le défaut (VisualGenerator et défaut de colonne). Gemini 3 Pro Image est le
-  # meilleur des modèles d'image de la passerelle (essai du 18/09/2026 : 15 s, composition propre) ;
-  # gpt-image-2 renvoie une page d'erreur Cloudflare, comme gpt-5.4-image-2 avant lui.
+  # Modèles d'image de Cloudflare Workers AI (`CloudflareAi`, offre gratuite). Le premier est le
+  # défaut (VisualGenerator et défaut de colonne). Essai du 27/11/2026 sur un post réel : FLUX.2
+  # klein tient le trait doré sur fond marine, FLUX.2 dev détaille plus mais assombrit le fond.
+  # FLUX.1 schnell est écarté à dessein : aplats jaunes et personnages blancs pleins.
   IMAGE_MODELS = {
-    "gemini-3-pro-image-preview" => "Gemini 3 Pro Image",
-    "gemini-2.5-flash-image" => "Gemini 2.5 Flash",
-    "gemini-3.1-flash-image-preview" => "Gemini 3.1 Flash (preview)"
+    "@cf/black-forest-labs/flux-2-klein-9b" => "FLUX.2 klein",
+    "@cf/black-forest-labs/flux-2-dev" => "FLUX.2 dev (plus détaillé)"
   }.freeze
+
+  # Raison du dernier échec de visuel, posée par VisualGenerator pour la requête en cours
+  # (non persistée) : le contrôleur l'affiche à la place de « Visuel généré. ».
+  attr_accessor :visual_error
 
   validates :kind, presence: true
   validates :llm_model, inclusion: { in: LLM_MODELS.keys }

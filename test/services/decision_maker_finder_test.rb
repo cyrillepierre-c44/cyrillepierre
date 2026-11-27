@@ -12,6 +12,7 @@ class DecisionMakerFinderTest < ActiveSupport::TestCase
 
     def initialize(reply) = @reply = reply
     def with_instructions(_) = self
+    def with_max_output_tokens(*) = self
 
     def ask(question)
       @question = question
@@ -44,7 +45,7 @@ class DecisionMakerFinderTest < ActiveSupport::TestCase
   teardown { ENV["TAVILY_API_KEY"] = @key }
 
   def with_reply(reply)
-    RubyLLM.stub(:context, FakeContext.new(reply), Struct.new(:openai_api_key, :openai_api_base).new) { yield }
+    RubyLLM.stub(:context, FakeContext.new(reply), Struct.new(:anthropic_api_key).new) { yield }
   end
 
   # Le modèle reçoit la consigne de dater la page : la clé figure dans ses instructions.
@@ -80,7 +81,7 @@ class DecisionMakerFinderTest < ActiveSupport::TestCase
 
   test "the model reads the company, the town and every page, and an empty or broken answer yields no name" do
     context = FakeContext.new("pas du json")
-    text = RubyLLM.stub(:context, context, Struct.new(:openai_api_key, :openai_api_base).new) { DecisionMakerFinder.call(@prospect) }
+    text = RubyLLM.stub(:context, context, Struct.new(:anthropic_api_key).new) { DecisionMakerFinder.call(@prospect) }
 
     assert_includes context.chat_double.question, "ENTREPRISE : MAPEI France — site de Saint-Vulbas"
     assert_includes context.chat_double.question, "SOURCE 1 — https://example.com/inauguration\nextrait\n#{ARTICLE}"

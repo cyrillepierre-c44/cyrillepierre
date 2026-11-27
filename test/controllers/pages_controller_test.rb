@@ -37,7 +37,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "trois ans"
     assert_includes @response.body, "modèle de langage"
     assert_select ".legal-warning", 1
-    assert_select ".legal-table tbody tr", minimum: 8
+    assert_select ".legal-table tbody tr", minimum: 7
+    assert_not_includes @response.body, "Mammouth"
   end
 
   # RGPD art. 14 : les prospects issus de la veille n'ont rien saisi sur le site, la politique doit

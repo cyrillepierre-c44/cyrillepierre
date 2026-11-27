@@ -14,7 +14,7 @@ require "rails/test_help"
 require "minitest/mock"
 
 # Aucun appel réseau réel depuis la suite : un test qui oublie de stubber une requête
-# échoue explicitement au lieu de taper sur Mammouth, LinkedIn ou Cloudinary.
+# échoue explicitement au lieu de taper sur Anthropic, Cloudflare, LinkedIn ou Cloudinary.
 require "webmock/minitest"
 WebMock.disable_net_connect!(allow_localhost: true)
 

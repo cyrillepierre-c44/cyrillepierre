@@ -3,7 +3,7 @@ require "test_helper"
 # Rack::Attack est coupé pour le reste de la suite (test_helper.rb) : chaque test ici le
 # réactive avec un compteur mémoire vierge, isolé des autres tests, puis le recoupe.
 class RateLimitingTest < ActionDispatch::IntegrationTest
-  MAMMOUTH_URL = "https://api.mammouth.ai/v1/chat/completions".freeze
+  LLM_URL = Llm::MESSAGES_URL
 
   setup do
     Rack::Attack.enabled = true
@@ -17,14 +17,14 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
   end
 
   def stub_llm
-    stub_request(:post, MAMMOUTH_URL).to_return(
+    stub_request(:post, LLM_URL).to_return(
       status: 200,
-      body: { choices: [ { message: { content: "Bonjour !" } } ] }.to_json,
+      body: { content: [ { type: "text", text: "Bonjour !" } ], stop_reason: "end_turn" }.to_json,
       headers: { "Content-Type" => "application/json" }
     )
   end
 
-  # Chaque hit sur ces endpoints déclenche un appel Mammouth payant : le throttle est un
+  # Chaque hit sur ces endpoints déclenche un appel Anthropic payant : le throttle est un
   # garde-fou de facturation avant d'être une mesure de sécurité.
   test "the paid LLM endpoints stop answering after 20 requests in a minute" do
     stub_llm
@@ -41,7 +41,7 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Trop de requêtes"
   end
 
-  # Le compteur LLM est partagé entre les trois endpoints : ils tapent tous sur Mammouth,
+  # Le compteur LLM est partagé entre les trois endpoints : ils tapent tous sur Anthropic,
   # les compter séparément triplerait le budget réellement autorisé.
   test "the three LLM endpoints share the same counter" do
     stub_llm

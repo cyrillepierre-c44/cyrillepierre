@@ -95,6 +95,22 @@ module Studio
       end
     end
 
+    # « Visuel généré. » s'affichait même quand rien n'était revenu : avec un quota gratuit de
+    # trois ou quatre images par jour, l'échec doit dire sa raison.
+    test "generate_visual shows the reason when no image came back" do
+      sign_in @editor
+      generation = Generation.create!(user: @editor, kind: :linkedin_post, output: "Un post.")
+      failing = lambda do |g|
+        g.visual_error = "Visuel non généré : le quota gratuit Cloudflare du jour est épuisé."
+        g
+      end
+
+      VisualGenerator.stub(:call, failing) { patch generate_visual_studio_generation_path(generation) }
+
+      assert_redirected_to studio_generation_path(generation)
+      assert_equal "Visuel non généré : le quota gratuit Cloudflare du jour est épuisé.", flash[:alert]
+    end
+
     test "generate_visual triggers VisualGenerator and redirects to show" do
       generation = Generation.create!(user: @editor, kind: :linkedin_post, status: :generated, output: "Un post.")
       sign_in @editor

@@ -1,6 +1,23 @@
-# Generates an illustration to accompany a LinkedIn post, via the same Mammouth gateway
-# already used for text generation in ContentGenerator.
+# Generates an illustration to accompany a LinkedIn post, in two steps since 27/11/2026: the fast
+# Claude model reads the brief (style, post, author instruction, locked realisation) and writes the
+# scene, then a Cloudflare Workers AI image model draws it. A diffusion model does not read a post
+# and decide what to show, the way the multimodal Gemini models of the former gateway did — handed
+# the raw brief, it draws a muddle of everything it mentions.
 class VisualGenerator
+  # ⚠ Le trait doré, le fond marine et « sans texte ni visage » sont répétés ici mot pour mot :
+  # c'est la scène, pas le brief, que le modèle d'image reçoit. Ce qui n'y est pas écrit n'existe pas.
+  SCENE_INSTRUCTIONS = <<~TXT.freeze
+    You write prompts for a text-to-image diffusion model. From the brief (style rules, a LinkedIn
+    post, sometimes an author's composition instruction and a specific realisation), write ONE
+    English image prompt of at most 120 words describing a single concrete scene that matches the
+    actual subject of the post. When the brief carries an author's composition instruction, the
+    scene follows it before anything else. Always restate the style in the prompt: flat minimalist
+    line-art, dark navy (#1a2332) background, thin gold (#c9a961) lines only, one gauge or bar chart
+    with red-to-green accents as the only other colours, faceless pictogram figures (plain round
+    heads, no facial features), generous empty space, no text, no letters, no numbers, no logos,
+    no company name. Output the prompt only, nothing before or after it.
+  TXT
+
   STYLE_PROMPT = <<~TXT
     Flat minimalist line-art illustration, dark navy (#1a2332) background, gold (#c9a961) lines only.
     Pick concrete visual elements that genuinely match the SPECIFIC subject described below — read it
@@ -28,11 +45,14 @@ class VisualGenerator
   end
 
   def call
-    image = Mammouth.paint(prompt, model: image_model)
-    generation.visual.attach(io: StringIO.new(image.to_blob), filename: "visual.png", content_type: image.mime_type)
+    image = CloudflareAi.paint(scene, model: image_model)
+    extension = image.mime_type == "image/png" ? "png" : "jpg"
+    generation.visual.attach(io: StringIO.new(image.to_blob), filename: "visual.#{extension}",
+                             content_type: image.mime_type)
     generation
   rescue StandardError => e
     Rails.logger.error "VisualGenerator error: #{e.class} — #{e.message}"
+    generation.visual_error = failure_message(e)
     generation
   end
 
@@ -44,6 +64,23 @@ class VisualGenerator
 
   def image_model
     generation.image_model.presence || Generation::IMAGE_MODELS.keys.first
+  end
+
+  # Dit à la page pourquoi il n'y a pas d'image : « Visuel généré. » s'affichait même sur un échec.
+  def failure_message(error)
+    if error.is_a?(CloudflareAi::QuotaExceededError)
+      "Visuel non généré : le quota gratuit Cloudflare du jour est épuisé (trois ou quatre images par jour). " \
+        "Il repart à zéro à minuit UTC."
+    else
+      "Visuel non généré : #{error.message.truncate(200)}"
+    end
+  end
+
+  def scene
+    text = Llm.ask(Llm.chat(model: Llm::FAST_MODEL).with_instructions(SCENE_INSTRUCTIONS), prompt).strip
+    raise "scène vide" if text.blank?
+
+    text
   end
 
   # The generated post itself is the primary indication of what to depict — it carries the

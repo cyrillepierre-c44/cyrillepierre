@@ -19,6 +19,10 @@ class ContentGeneratorTest < ActiveSupport::TestCase
       self
     end
 
+    def with_max_output_tokens(*) = self
+    def with_headers(*) = self
+    def with_provider_options(*) = self
+
     # `:echo` renvoie la question telle quelle : c'est ce que fait une relecture sans faute.
     def ask(question, &block)
       @question = question
@@ -60,7 +64,7 @@ class ContentGeneratorTest < ActiveSupport::TestCase
   end
 
   def run_generator(record, context)
-    RubyLLM.stub(:context, context, Struct.new(:openai_api_key, :openai_api_base).new) do
+    RubyLLM.stub(:context, context, Struct.new(:anthropic_api_key).new) do
       ContentGenerator.call(record)
     end
     context
@@ -68,8 +72,8 @@ class ContentGeneratorTest < ActiveSupport::TestCase
 
   # --- le cycle nominal ------------------------------------------------------
 
-  # Cloudflare coupe une requête muette au bout de 100 s devant la passerelle Mammouth : chaque
-  # appel passe en flux, sinon un modèle qui réfléchit longtemps meurt avant son premier mot.
+  # Une requête muette trop longtemps finit coupée par un intermédiaire : chaque appel passe en
+  # flux, sinon un modèle qui réfléchit longtemps meurt avant son premier mot.
   test "every call to the model streams, draft and proofreading alike" do
     context = FakeContext.new(replies: [ "a", "b" ])
 
@@ -78,13 +82,13 @@ class ContentGeneratorTest < ActiveSupport::TestCase
     assert context.chats.all?(&:streamed), "un appel sans flux"
   end
 
-  test "a gateway error page is summarised to its title" do
-    html = "<html><head><title>mammouth.ai | 524: A timeout occurred</title></head><body>long</body></html>"
+  test "an HTML error page is summarised to its title" do
+    html = "<html><head><title>524: A timeout occurred</title></head><body>long</body></html>"
     record = generation
 
     run_generator(record, FakeContext.new(error: RuntimeError.new(html)))
 
-    assert_equal "Erreur lors de la génération : passerelle Mammouth — mammouth.ai | 524: A timeout occurred",
+    assert_equal "Erreur lors de la génération : page d'erreur — 524: A timeout occurred",
                  record.reload.output
     assert record.draft?
   end

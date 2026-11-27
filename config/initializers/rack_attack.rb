@@ -1,4 +1,4 @@
-# Rate limiting. The contact form's chatbot endpoints each trigger a paid Mammouth API call,
+# Rate limiting. The contact form's chatbot endpoints each trigger a paid Anthropic API call,
 # so an unthrottled loop is a billing problem before it is a security one.
 class Rack::Attack
   # Endpoints that cost money on every hit.

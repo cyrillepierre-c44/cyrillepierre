@@ -1,8 +1,8 @@
 # Builds the prompt for a Generation (based on its kind and sources) and calls the LLM.
 class ContentGenerator
-  # Proofreading always runs on a fast/cheap Mammouth model regardless of the model chosen
+  # Proofreading always runs on the fast/cheap model regardless of the model chosen
   # for the draft, to keep the extra LLM call quick.
-  PROOFREADING_MODEL = Mammouth::DEFAULT_MODEL
+  PROOFREADING_MODEL = Llm::FAST_MODEL
 
   INVITATION_SHORTEN_INSTRUCTIONS = <<~PROMPT
     Tu raccourcis une note d'invitation LinkedIn pour qu'elle tienne en #{Generation::INVITATION_LIMIT} caractères
@@ -204,22 +204,18 @@ class ContentGenerator
   attr_reader :generation
 
   def new_chat
-    Mammouth.chat(model: generation.llm_model)
+    Llm.chat(model: generation.llm_model)
   end
 
-  # Toujours en flux : la passerelle Mammouth est derrière Cloudflare, qui coupe toute requête
-  # restée muette 100 secondes (erreur 524). Une note de diagnostic sur Fable 5.1 réfléchit
-  # plus longtemps que ça avant d'écrire le premier mot — le 18/09/2026, la régénération de la
-  # note 203 est morte ainsi à 125 s. En flux, les premiers octets partent dès le début et la
-  # connexion vit jusqu'au dernier ; RubyLLM rend le message complet une fois le flux terminé.
+  # Toujours en flux, et un refus du modèle lève une erreur : voir `Llm.ask`.
   def ask(chat, prompt)
-    chat.ask(prompt) { |_chunk| nil }.content.to_s
+    Llm.ask(chat, prompt)
   end
 
-  # Une erreur de passerelle arrive en page HTML entière ; n'en garder que le titre.
+  # Une erreur d'intermédiaire arrive parfois en page HTML entière ; n'en garder que le titre.
   def error_summary(error)
     title = error.message[%r{<title>(.*?)</title>}m, 1]
-    title ? "passerelle Mammouth — #{title.strip}" : error.message.truncate(300)
+    title ? "page d'erreur — #{title.strip}" : error.message.truncate(300)
   end
 
   # Le modèle compte mal : Ruby mesure la note d'invitation (caractères) et le message (mots) et, s'ils
@@ -236,7 +232,7 @@ class ContentGenerator
     return text if content.nil? || size_of(content, measure) <= limit
 
     2.times do
-      shorter = ask(Mammouth.chat(model: PROOFREADING_MODEL).with_instructions(instructions), content)
+      shorter = ask(Llm.chat(model: PROOFREADING_MODEL).with_instructions(instructions), content)
                 .strip.delete_prefix("«").delete_suffix("»").strip
       content = shorter if shorter.present? && size_of(shorter, measure) < size_of(content, measure)
       break if size_of(content, measure) <= limit
@@ -265,7 +261,7 @@ class ContentGenerator
   def proofread(text)
     return text if text.blank?
 
-    ask(Mammouth.chat(model: PROOFREADING_MODEL).with_instructions(PROOFREADING_INSTRUCTIONS), text)
+    ask(Llm.chat(model: PROOFREADING_MODEL).with_instructions(PROOFREADING_INSTRUCTIONS), text)
   rescue StandardError => e
     Rails.logger.error "ContentGenerator proofread error: #{e.class} — #{e.message}"
     text
@@ -334,7 +330,7 @@ class ContentGenerator
   def rewrite_sentence(sentence, figure, nearby)
     question = "PHRASE :\n#{sentence}\n\nCHIFFRE ABSENT DES SOURCES : #{figure.raw}\n" \
                "CHIFFRES PROCHES DANS LES SOURCES : #{nearby.presence&.join(', ') || 'aucun'}"
-    ask(Mammouth.chat(model: PROOFREADING_MODEL).with_instructions(SENTENCE_REWRITE_INSTRUCTIONS), question).strip
+    ask(Llm.chat(model: PROOFREADING_MODEL).with_instructions(SENTENCE_REWRITE_INSTRUCTIONS), question).strip
   end
 
   def discrepancies_journal(text)
