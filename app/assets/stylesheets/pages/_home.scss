@@ -455,3 +455,77 @@
   i { color: var(--cp-accent); margin-right: 0.4rem; }
   strong { color: var(--cp-text); font-weight: 600; }
 }
+
+// Carte de visite à faire scanner : le bouton n'existe que sur téléphone et tablette, là où
+// Cyrille tend son écran. Le <dialog> est blanc, plein écran en largeur : le QR doit être aussi
+// grand que possible et sombre sur clair, sinon certains téléphones ne le lisent pas.
+.card-share { display: none; }
+
+@media (max-width: 991.98px) {
+  .card-share {
+    display: block;
+    margin-bottom: 1.5rem;
+  }
+}
+
+.card-share-btn i { margin-right: 0.5rem; }
+
+.card-dialog {
+  background: #fff;
+  color: #1a2332;
+  border: 0;
+  border-radius: 1.25rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  width: 26rem;
+  max-width: calc(100vw - 1.5rem);
+  text-align: center;
+
+  &::backdrop { background: rgba(10, 16, 28, 0.85); }
+}
+
+.card-dialog-name {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.card-dialog-title {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.9rem;
+  color: #5b6577;
+}
+
+.card-qr-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.card-dialog-hint {
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9rem;
+  color: #5b6577;
+}
+
+.card-dialog-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.card-dialog-link {
+  color: #8a6d2b;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.card-dialog-close {
+  background: #1a2332;
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.6rem 1.5rem;
+  font-weight: 600;
+}

@@ -943,6 +943,26 @@ masque une partie du pied se vérifie donc à l'œil, dans un navigateur large.
 Piège de cascade au passage : `.footer-copy-profiles` est déclaré masqué **avant** la media query,
 les deux sélecteurs ayant la même spécificité, c'est l'ordre qui tranche.
 
+**Carte de visite à faire scanner (27/11/2026, demande de Cyrille pour le réseautage)** : sur téléphone et
+tablette (sous 992 px, `.card-share` masqué au-delà par `_home.scss`), l'accueil porte un bouton « Ma carte de
+visite » sous le titre, qui ouvre un `<dialog>` blanc avec un QR code (`card_dialog_controller.js`, partiel
+`pages/_business_card`). **Le QR contient la fiche de contact elle-même** (vCard 3.0, `BusinessCard.vcard`,
+tout tiré de `SiteIdentity`), pas une adresse : l'appareil photo de l'interlocuteur propose « Ajouter le
+contact » sans réseau ni application. ⚠ Chaque caractère ajouté resserre les carrés : pas de photo, pas de
+note, un test plafonne la fiche à 320 octets. Sombre sur blanc avec sa marge — un QR clair sur fond sombre
+n'est pas lu par tous les téléphones. `BusinessCard.qr_svg` (gem `rqrcode`, SVG en ligne, calculé une fois).
+**`/#carte` ouvre la carte d'emblée** : c'est l'adresse à poser en raccourci sur l'écran d'accueil du
+téléphone. `/carte.vcf` sert la même fiche en fichier (lien « Recevoir le fichier », `data-turbo="false"`).
+Vérifié en décodant le QR avec OpenCV (accents intacts) ; aucun test Rails ne voit le CSS, la visibilité du
+bouton se contrôle à l'œil.
+
+⚠ **Un redémarrage des dynos tue une génération en cours** (27/11/2026) : `heroku config:set` / `config:unset`
+et tout déploiement redémarrent l'application ; la tâche `ContentGenerationJob` en vol meurt
+(`SolidQueue::Processes::ProcessExitError`), son `ensure` ne s'exécute pas, et la page reste en attente jusqu'à
+`GENERATION_TIMEOUT` (15 min) sans que rien ne s'écrive. C'est arrivé à la génération 430, lancée par Cyrille
+trois secondes avant un `config:unset`. Avant de déployer ou de toucher une variable, vérifier qu'aucune tâche
+de génération n'est en cours (`SolidQueue::Job.where(class_name: "ContentGenerationJob", finished_at: nil)`).
+
 **Flash messages** : `data-controller="flash"` (`app/javascript/controllers/flash_controller.js`) sur `.alert-flash-notice`/`.alert-flash-alert` (`app/views/layouts/application.html.erb`) — disparition automatique après 4s (`durationValue`), avant ça le message restait affiché jusqu'à la prochaine navigation.
 
 **Studio mobile** (`app/assets/stylesheets/pages/_studio.scss`, breakpoint `680px`) : boutons/formulaires en pleine largeur et empilés en colonne sous 680px (`.studio-actions`, `.studio-list-item`, `.studio-regenerate-form`...) — les badges et boutons ont des tailles très différentes par nature (pastille vs bouton plein), les mélanger dans une même ligne sur petit écran donnait un rendu incohérent.

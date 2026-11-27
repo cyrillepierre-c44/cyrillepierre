@@ -1,0 +1,21 @@
+<%# Carte de visite à faire scanner (téléphone seulement, voir BusinessCard). Le <dialog> est
+    blanc à dessein : un QR se lit sombre sur clair, et l'écran sert de fond lumineux. %>
+<div class="card-share" data-controller="card-dialog">
+  <button type="button" class="btn-cp-outline card-share-btn" data-action="card-dialog#open">
+    <i class="fa-solid fa-qrcode" aria-hidden="true"></i> Ma carte de visite
+  </button>
+
+  <dialog class="card-dialog" data-card-dialog-target="dialog" data-action="click->card-dialog#backdrop"
+          aria-labelledby="card-dialog-name">
+    <p class="card-dialog-name" id="card-dialog-name"><%= SiteIdentity::NAME %></p>
+    <p class="card-dialog-title"><%= BusinessCard::TITLE %></p>
+    <div class="card-qr" role="img" aria-label="QR code de la carte de visite de <%= SiteIdentity::NAME %>">
+      <%= BusinessCard.qr_svg %>
+    </div>
+    <p class="card-dialog-hint">Visez ce code avec l'appareil photo de votre téléphone pour enregistrer mes coordonnées.</p>
+    <div class="card-dialog-actions">
+      <%= link_to "Recevoir le fichier", vcard_path, class: "card-dialog-link", data: { turbo: false } %>
+      <button type="button" class="card-dialog-close" data-action="card-dialog#close">Fermer</button>
+    </div>
+  </dialog>
+</div>

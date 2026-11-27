@@ -171,5 +171,33 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Sept 2025 – aujourd'hui"
     assert_no_match(/2 000 employés|−10% absentéisme/, response.body)
   end
-end
 
+  # --- carte de visite à faire scanner (accueil, téléphone) ------------------
+
+  # Aucun test Rails ne voit le CSS : le bouton est masqué au-dessus de 992 px par la feuille de
+  # style, ici on ne vérifie que le balisage et le câblage Stimulus.
+  test "the home page offers the business card as a QR code in a dialog" do
+    get root_path
+
+    assert_select ".card-share[data-controller='card-dialog']" do
+      assert_select "button.btn-cp-outline[data-action='card-dialog#open']", text: /Ma carte de visite/
+      assert_select "dialog[data-card-dialog-target='dialog'] svg.card-qr-svg", 1
+      assert_select "dialog a[href='#{vcard_path}'][data-turbo='false']"
+    end
+  end
+
+  test "the business card is not offered on the other pages" do
+    get operations_path
+
+    assert_select ".card-share", 0
+  end
+
+  test "the card is also served as a contact file" do
+    get vcard_path
+
+    assert_response :success
+    assert_equal "text/vcard; charset=utf-8", response.headers["Content-Type"]
+    assert_includes response.headers["Content-Disposition"], BusinessCard::FILENAME
+    assert_equal BusinessCard.vcard, response.body
+  end
+end

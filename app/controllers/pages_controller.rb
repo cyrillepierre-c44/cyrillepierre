@@ -14,6 +14,11 @@ class PagesController < ApplicationController
   def legal; end
   def privacy; end
 
+  # La carte de visite en fichier, pour qui ne peut pas scanner le QR de l'accueil.
+  def vcard
+    send_data BusinessCard.vcard, type: "text/vcard; charset=utf-8", filename: BusinessCard::FILENAME
+  end
+
   def cv
     render layout: false
   end

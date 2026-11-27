@@ -111,3 +111,5 @@ group :test do
   # Object#stub and Minitest::Mock, extracted out of minitest in its 6.0 release
   gem "minitest-mock", require: false
 end
+
+gem "rqrcode", "~> 3.2"
