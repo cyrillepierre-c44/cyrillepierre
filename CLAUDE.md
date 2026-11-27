@@ -963,6 +963,21 @@ et tout déploiement redémarrent l'application ; la tâche `ContentGenerationJo
 trois secondes avant un `config:unset`. Avant de déployer ou de toucher une variable, vérifier qu'aucune tâche
 de génération n'est en cours (`SolidQueue::Job.where(class_name: "ContentGenerationJob", finished_at: nil)`).
 
+⚠ **Erreur mémoire R14 sur le dyno web — diagnostiquée le 27/11/2026, correction à faire le lundi 30/11/2026
+(décision de Cyrille : « pas maintenant mais lundi »).** Heroku journalise `Error R14 (Memory quota exceeded)`
+toutes les 22 secondes, dès deux minutes après un redémarrage : ce n'est pas une fuite, c'est structurel. Le
+dyno Eco a 512 Mo ; un processus Rails démarré en production en occupe 184 à 202 (mesuré sur un dyno jetable,
+YJIT actif, `MALLOC_ARENA_MAX=2`) ; et `plugin :solid_queue` lance Solid Queue **en fork**, soit Puma plus
+superviseur, exécuteur, répartiteur et planificateur. R14 ne coupe rien (débordement sur disque, ralentissement) ;
+le risque est R15 au double de la limite, qui tue le dyno et la génération en cours. **Correction retenue** : une
+ligne dans `config/puma.rb`, `solid_queue_mode :async` (Solid Queue 1.4.0 le sait), qui fait tourner les tâches
+en fils d'exécution dans le processus Puma. Contrepartie acceptée à ce volume : une tâche qui plante gravement
+peut emporter le serveur web. Écarté : un dyno à 1 Go (Standard-2X, ~50 $ par mois ; les offres en dessous
+restent à 512 Mo). **Non mesuré** : la consommation réelle du dyno et depuis quand l'erreur dure — activer
+`heroku labs:enable log-runtime-metrics` (redémarre la production) au moment du déploiement pour comparer avant
+et après, et tester en local avec une vraie tâche avant de pousser. Ces deux actions sur la production demandent
+l'accord explicite de Cyrille.
+
 **Flash messages** : `data-controller="flash"` (`app/javascript/controllers/flash_controller.js`) sur `.alert-flash-notice`/`.alert-flash-alert` (`app/views/layouts/application.html.erb`) — disparition automatique après 4s (`durationValue`), avant ça le message restait affiché jusqu'à la prochaine navigation.
 
 **Studio mobile** (`app/assets/stylesheets/pages/_studio.scss`, breakpoint `680px`) : boutons/formulaires en pleine largeur et empilés en colonne sous 680px (`.studio-actions`, `.studio-list-item`, `.studio-regenerate-form`...) — les badges et boutons ont des tailles très différentes par nature (pastille vs bouton plein), les mélanger dans une même ligne sur petit écran donnait un rendu incohérent.
