@@ -39,7 +39,9 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+# 2.x depuis le 04/12/2026 : deux avis critiques (GHSA-jm85-wxjw-3vv5, GHSA-v99p-m5vm-fqqc) sur la 1.x.
+# Aucune variante dans l'application : le gem reste pour le jour où il en faudra une.
+gem "image_processing", "~> 2.0", ">= 2.0.3"
 
 gem "ruby_llm"
 
