@@ -100,7 +100,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /PIERRE/
     assert_includes @response.body, "Directeur Industriel"
     # TOEIC 835 (2002) retiré le 04/12/2026 à la demande de Cyrille : le score ne reflète plus son niveau.
-    assert_select "#cv-lang-1-level", text: "Professionnel"
+    assert_select "#cv-lang-1-level", text: "Courant"
     refute_includes @response.body, "TOEIC"
     assert_includes @response.body, "Sept. 2025 → Aujourd'hui"
     assert_includes @response.body, "HEC Paris"
